@@ -30,18 +30,6 @@ Observed failures, their causes, and fixes. Unresolved causes and untested leads
 | A register stays `X` in simulation although the code looks right | xsim mis-simulated an `always @*` block with overriding assignments | write such muxes as continuous `assign`s |
 | Vivado drops a `mark_debug` signal from the ILA | marks on `ASYNC_REG` synchroniser flops are discarded | mark a registered copy instead (see `ila_mrx` in `ebaz_nettap.v`) |
 
-## JTAG and the Pico
-
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| Vivado finds no devices | firmware pins do not match the wiring (upstream xvc-pico uses GP16-19) | our firmware uses GP6-9; edit `pico\xvc-firmware\jtag.h` for other wiring |
-| xsdb: "Invalid DAP ACK value", scans "device configuration unstable" | the upstream firmware clocked as fast as possible with all edges together; too fast for flying wires | our firmware: ~1 MHz TCK, edges separated |
-| Only the first JTAG session after a Pico restart works | the upstream `xvcd-pico.exe` | use `tools\xvcd.py` (the scripts start it) |
-| Console dies or COM port "not functioning" after JTAG traffic | the upstream firmware used TinyUSB from both cores | fixed in our firmware (bridge on core 0) |
-| Console drops characters | the upstream bridge discarded unread input | fixed in our firmware |
-| Pico needs new firmware | | `.\dev.ps1 pico -Flash` (COM port at 1200 baud reboots it into the bootloader); if the firmware is broken: hold BOOTSEL while plugging it in |
-| Pico in bootloader mode does not appear in the VM | different USB ID (2E8A:0003) than normal operation | allow that ID in the VM's USB passthrough |
-
 ## Timing
 
 The build stops with "TIMING NOT MET" instead of writing a bitstream. The failing paths are in

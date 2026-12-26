@@ -465,7 +465,7 @@ class LinuxShell:
     def send(self, text):
         data = text.encode()
         if self.sock: self.sock.sendall(data); return
-        for i in range(0, len(data), 32):  # the Pico UART bridge drops bytes unless paced
+        for i in range(0, len(data), 32):  # pace serial writes to avoid UART RX FIFO overflow
             self.ser.write(data[i:i + 32]); time.sleep(0.01)
 
     def recv(self, secs):

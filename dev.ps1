@@ -12,7 +12,6 @@
 #   .\dev.ps1 jtag scan|program|reset|ila [mrx|mtx|node]|stop
 #   .\dev.ps1 stream [args]          watch the telemetry stream the FPGA sends (tools\fpgastream.py)
 #   .\dev.ps1 regs id|read|write|watch|rtt ...   FPGA registers over UDP, without the CPU
-#   .\dev.ps1 pico [-Flash]          rebuild (and flash) the Pico console/JTAG firmware
 #   .\dev.ps1 backup                 read-only copy of the board's NAND into backup\
 #
 # Docs: README.md, docs\workflow.md. Nothing here writes the board's flash.
@@ -43,12 +42,8 @@ function Test-Doctor {
     }
     $zig = Join-Path $env:LOCALAPPDATA 'EBAZ4203\toolchain\zig'
     Say (Test-Path $zig) 'Zig (ARM C compiler for board programs)' 'downloads itself on the first .\dev.ps1 apps' -Optional
-    $pt = Join-Path $env:LOCALAPPDATA 'EBAZ4203\pico\tools'
-    Say (Test-Path "$pt\arm\bin\arm-none-eabi-gcc.exe") 'Pico firmware toolchain' 'only for .\dev.ps1 pico: see pico\build-firmware.ps1' -Optional
     $ports = [System.IO.Ports.SerialPort]::GetPortNames()
-    Say ($ports -contains 'COM4') 'console COM4 (Pico bridge)' "found: $($ports -join ', ')"
-    $usb = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match 'VID_2E8A&PID_000A&MI_03' }
-    Say ($usb -and $usb.Status -eq 'OK') 'Pico JTAG interface (libusbK driver)' 'install the libusbK driver for interface 3 with Zadig' -Optional
+    Say ($ports -contains 'COM4') 'console COM4 (USB-TTY)' "found: $($ports -join ', ')"
     $ip = Get-NetIPAddress -IPAddress 10.42.0.10 -ErrorAction SilentlyContinue
     Say ([bool]$ip) 'VM address 10.42.0.10 on the board link' 'give the NIC cabled to the board 10.42.0.10/24'
     $fw = Get-NetFirewallRule -Enabled True -Direction Inbound -Action Allow -ErrorAction SilentlyContinue | Get-NetFirewallPortFilter |
@@ -70,10 +65,8 @@ switch ($Task) {
     'all'    { & $PSCommandPath sim; & $PSCommandPath build @Rest; & $PSCommandPath apps; & $PSCommandPath boot; & $PSCommandPath test }
     'sh'     { Invoke-Py "$root\tools\ebaz.py" sh @Rest }
     'run'    { Invoke-Py "$root\tools\ebaz.py" run @Rest }
-    'jtag'   { Invoke-Ps "$root\tools\jtag.ps1" $Rest }
     'stream' { Invoke-Py "$root\tools\fpgastream.py" @Rest }
     'regs'   { Invoke-Py "$root\tools\fpgaregs.py" @Rest }
-    'pico'   { Invoke-Ps "$root\pico\build-firmware.ps1" $Rest }
     'backup' { Invoke-Py "$root\tools\ebaz.py" backup @Rest }
     default  { Get-Content $PSCommandPath | Select-Object -Skip 1 -First 18 | ForEach-Object { $_ -replace '^# ?', '' } }
 }

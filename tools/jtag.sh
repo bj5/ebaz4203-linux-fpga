@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# JTAG helper for native Digilent/Xilinx USB JTAG (or XVC if EBAZ_XVC_URL is set).
+# JTAG helper for native Digilent/Xilinx USB JTAG.
 #   ./tools/jtag.sh scan                 scan the JTAG chain
 #   ./tools/jtag.sh program [file.bit]   load a bitstream into the PL over JTAG (default dist/ebaz_base.bit)
 #   ./tools/jtag.sh uboot [elf] [bit]    reset PS, fix SLCR clocks, load bitstream + U-Boot ELF into DDR3
 #   ./tools/jtag.sh reset                issue a Zynq system reset and clear DBGVCR vector catch
 #   ./tools/jtag.sh cleanup              clear DBGVCR vector catch and resume caught cores
 #   ./tools/jtag.sh ila [mrx|mtx|node]   capture and decode an ILA trace (needs --ila build)
-#   ./tools/jtag.sh stop                 stop any running hw_server / legacy xvcd.py
+#   ./tools/jtag.sh stop                 stop any running hw_server
 
 set -euo pipefail
 
@@ -22,7 +22,6 @@ mkdir -p "$WORK"
 
 stop_hw_server() {
     pkill -u "$(id -u)" -x hw_server 2>/dev/null || true
-    pkill -u "$(id -u)" -f 'tools/xvcd\.py' 2>/dev/null || true
 }
 
 if [[ "$CMD" == "stop" ]]; then

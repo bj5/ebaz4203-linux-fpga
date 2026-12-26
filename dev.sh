@@ -123,7 +123,7 @@ do_doctor() {
             fi
         else
             say 0 "USB JTAG (Digilent/Xilinx)" \
-                "connect Digilent/Xilinx JTAG cable (or set EBAZ_XVC_URL for XVC)" 1
+                "connect Digilent/Xilinx USB JTAG cable" 1
         fi
     else
         say 0 "lsusb" "install usbutils to check USB JTAG presence" 1

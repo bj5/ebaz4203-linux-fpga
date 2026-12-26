@@ -7,14 +7,11 @@ NAND boot**.
 
 The board has a Xilinx Zynq-7010, two Cortex-A9 cores, 512 MiB DDR3, 128 MiB NAND,
 and 100 Mbit Ethernet. This repository contains the FPGA design, mainline U-Boot and
-Linux builders, board programs, NAND flasher, and Linux host tools (with legacy Windows
-PowerShell scripts and Raspberry Pi Pico JTAG/UART firmware kept for reference).
+Linux builders, board programs, NAND flasher, and Linux host tools.
 
 [Setup guide](docs/getting-started.md) · [Hardware and wiring](docs/hardware.md) ·
 [Daily workflow](docs/workflow.md) · [Register map](docs/registers.md) ·
 [Test results](docs/status.md)
-
-<img width="3000" height="4000" alt="unnamed22" src="https://github.com/user-attachments/assets/5b7589c0-0511-4a62-8f83-a8208b5d6f74" />
 
 ## What it does
 
@@ -25,7 +22,7 @@ PowerShell scripts and Raspberry Pi Pico JTAG/UART firmware kept for reference).
 | Standalone NAND boot | Packages `FSBL + ebaz_base.bit + u-boot` into `BOOT.BIN` and flashes kernel, DTB, and initramfs to NAND with CRC32 readback verification |
 | Ethernet experiments | Frame counters and capture, packet matching, hardware timestamps, triggers, and commands carried in packets |
 | Independent FPGA network node | ARP, ping, UDP echo, register access, and telemetry handled in logic without the CPU |
-| Debug tools | Native USB JTAG programming, reset, and RAM U-Boot loading (plus legacy Pico XVC), Vivado ILA capture, and Ethernet frame decoding |
+| Debug tools | Native USB JTAG programming, reset, and RAM U-Boot loading, Vivado ILA capture, and Ethernet frame decoding |
 
 The Ethernet PHY is wired to the FPGA, so the fabric must provide the path between
 the PHY and the CPU's Ethernet controller. Keep that path in place when modifying
@@ -133,7 +130,6 @@ See [troubleshooting](docs/troubleshooting.md) for known failure modes and fixes
 | [`apps/`](apps/) | Board C programs, web dashboard, and register definitions |
 | [`linux/`](linux/) | `ebaz4203.dts`, `ebaz4203_kernel.fragment`, initramfs builder, and boot image assembler |
 | [`tools/`](tools/) | Native JTAG/ILA helpers, U-Boot/Linux/`BOOT.BIN` builders, NAND flasher, TFTP boot, UDP clients, and regression tests |
-| [`pico/`](pico/) | Legacy Pico serial/JTAG firmware and its Windows build script |
 | [`board/`](board/) | Factory device tree and kernel configuration |
 | [`docs/`](docs/) | Setup, hardware, workflow, register map, test results, and troubleshooting |
 | [`legacy/`](legacy/) | Small bring-up designs for loading a bitstream and testing AXI, GPIO, and UART |
@@ -156,5 +152,4 @@ scratch files and the Zig toolchain live under `${XDG_CACHE_HOME:-~/.cache}/EBAZ
 - Built on [phase0noise/EBAZ4203_FPGA](https://github.com/phase0noise/EBAZ4203_FPGA).
 - Mainline [U-Boot](https://github.com/u-boot/u-boot) (`v2024.10`) and [Linux LTS](https://www.kernel.org/) (`6.6.166`).
 - [xjtuecho/EBAZ4205 wiki](https://github.com/xjtuecho/EBAZ4205/wiki) and [KeitetsuWorks/EBAZ4205](https://github.com/KeitetsuWorks/EBAZ4205) (MIT) provided starting points for pin and PHY information.
-- The legacy Pico JTAG firmware is adapted from [kholia/xvc-pico](https://github.com/kholia/xvc-pico) (MIT).
 - The initramfs uses Debian's static BusyBox package.

@@ -2,15 +2,13 @@
 
 Set up a stock EBAZ4203 for FPGA development and Linux boot over Ethernet on Linux using
 a native USB JTAG cable (e.g. Digilent FT232H) and a USB-TTY serial adapter (e.g. CP2102).
-Legacy Windows/Pico scripts (`dev.ps1`, `tools/*.ps1`, `pico/`) are retained in the repo
-for reference.
 
 ## 1. What you need
 
 | Requirement | Purpose |
 | --- | --- |
 | EBAZ4203 board + 12 V supply | the board (the EBAZ4205 is a close sibling, see [hardware.md](hardware.md)) |
-| Digilent/Xilinx USB JTAG cable | native JTAG via Vivado `hw_server` and `xsdb` (no Pico firmware needed) |
+| Digilent/Xilinx USB JTAG cable | native JTAG via Vivado `hw_server` and `xsdb` |
 | USB-TTY serial adapter (e.g. CP2102) | 115200 8N1 serial console (`TX`/`RX`/`GND` to the board console header) |
 | A spare Ethernet port on the PC and a cable | the board is wired straight to the PC |
 | Vivado ML 2025.2 (Standard, free) | FPGA builds, simulation, JTAG, ILA (`XILINX_VIVADO` or `VIVADO_BIN`) |
@@ -28,7 +26,7 @@ USB-TTY adapter so it does not back-feed an unpowered board.
   needed.
 - **JTAG:** connect the board's JTAG header to the Digilent/Xilinx USB JTAG cable.
   Vivado discovers it automatically via `hw_server` (`open_hw_target`) and `xsdb`
-  (`connect`). Override with `EBAZ_JTAG_TARGET` or use `EBAZ_XVC_URL` for legacy XVC.
+  (`connect`). Override with `EBAZ_JTAG_TARGET` if multiple cables are attached.
 - **User groups:** add your user to `dialout` (USB-TTY) and `plugdev` (USB JTAG) if you
   lack read/write access, then log out and back in:
   ```bash
@@ -133,7 +131,6 @@ After `boot`: `telnet 192.168.2.20`, the dashboard at `http://192.168.2.20/`, an
 | `VIVADO_BIN` / `XILINX_VIVADO` | auto-detected | Vivado install location |
 | `EBAZ_PORT` | auto-detected non-JTAG `/dev/serial/by-id/*` | USB-TTY serial console path |
 | `EBAZ_JTAG_TARGET` | auto-detected | specific Vivado `hw_target` URL |
-| `EBAZ_XVC_URL` | unset | opt back into an XVC server (e.g. `localhost:2542`) |
 | `EBAZ_HOST_IP` | auto-detected `192.168.2.x` (`192.168.2.239`) | host IP for TFTP and telemetry |
 | `EBAZ_BOARD_IP` | `192.168.2.20` | board Linux IP |
 | `EBAZ_NODE_IP` / `EBAZ_NODE` | `192.168.2.21` | FPGA network node IP |

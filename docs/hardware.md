@@ -83,6 +83,6 @@ network survives every reboot.
 
 ## Debug wiring
 
-The Pico runs our firmware (`pico/xvc-firmware`): console bridge on GP0/GP1 (COM port, 115200) and JTAG
-on GP6 TMS, GP7 TCK, GP8 TDO, GP9 TDI at about 1 MHz. JTAG sees two devices: the ARM DAP (IDCODE
-`4BA00477`) and the FPGA (`13722093`).
+On Linux, debugging uses a native USB JTAG cable (Digilent FT232H, `0403:6014`) via Vivado
+`hw_server`/`xsdb` and a separate USB-TTY serial adapter (CP2102, `10c4:ea60`) at 115200 8N1.
+JTAG sees two devices: the ARM DAP (IDCODE `4BA00477`) and the FPGA (`13722093`).

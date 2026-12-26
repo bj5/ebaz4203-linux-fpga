@@ -71,8 +71,7 @@ consider a slower clock of its own for big blocks. The build stops if timing fai
 ```
 
 `tools/jtag.sh` manages `hw_server` automatically and stops it on exit so the USB JTAG cable is
-not left claimed and ARM reset vector catch is not left armed. To use an XVC server instead of a
-native USB JTAG cable, set `EBAZ_XVC_URL=localhost:2542`.
+not left claimed and ARM reset vector catch is not left armed.
 
 To watch other signals: add `(* mark_debug = "true" *)` to a register in the RTL (not to an `ASYNC_REG`
 flop; Vivado drops the mark there, so probe a registered copy) and rebuild with `--ila`. Each signal group
@@ -90,14 +89,9 @@ ping 192.168.2.21
 .venv/bin/python tools/netcmd.py duty 0.25 # command executed by the packet engine
 ```
 
-## Legacy Pico firmware
-
-The original Pico serial/XVC firmware and Windows build script remain in `pico/xvc-firmware` and
-`pico/build-firmware.ps1` for reference.
-
 ## Where things go
 
-- Sources: `platform`, `apps`, `linux`, `tools`, `pico`, `docs`, `board`, `legacy`, `dev.sh`, `dev.ps1`.
+- Sources: `platform`, `apps`, `linux`, `tools`, `docs`, `board`, `legacy`, `dev.sh`, `dev.ps1`.
 - `dist/` is generated: bitstreams and reports, `uImage`, `ebaz.dtb`/`.dts`, `initramfs.uimg`,
   `apps/`, `ila.csv`, `logs/` (every boot's console log), `cache/`.
 - Scratch outside the repo: Vivado builds, JTAG logs, and the Zig toolchain live under
