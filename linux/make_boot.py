@@ -11,12 +11,14 @@
 
 Nothing is written to the board's flash: U-Boot pulls these over TFTP into RAM.
 """
-import glob, hashlib, os, struct, sys, time, urllib.request, zlib
+import glob, hashlib, os, shutil, struct, sys, time, urllib.request, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DIST = os.path.join(ROOT, "dist")
 CACHE = os.path.join(ROOT, "dist", "cache")       # downloads and intermediates, regenerable
+BUILD_DIR = os.environ.get("EBAZ_BUILD_DIR", os.path.join(ROOT, "build"))
+KERNEL_OUT = os.path.join(BUILD_DIR, "kernel-out")
 sys.path.insert(0, HERE)
 
 BUSYBOX = ("https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.37.0-6%2Bb9_armhf.deb",
@@ -34,8 +36,14 @@ def mk_uimage(data, name, itype, comp, load=0, ep=0):
 
 
 def kernel():
+    local = os.path.join(KERNEL_OUT, "uImage")
+    if os.path.isfile(local):
+        shutil.copyfile(local, os.path.join(DIST, "uImage"))
+        raw = open(local, "rb").read()
+        print(f"uImage          {len(raw):>9} B  {raw[32:64].rstrip(b'\x00').decode(errors='replace')}  (from {os.path.relpath(local, ROOT)})")
+        return
     src = sorted(glob.glob(os.path.join(ROOT, "backup", "stock-*", "nand-linux.bin")))
-    if not src: sys.exit("no NAND backup found: run  python tools/ebaz.py backup  first")
+    if not src: sys.exit("no kernel found: run  ./dev.sh kernel  (or restore backup/stock-*/nand-linux.bin)")
     raw = open(src[-1], "rb").read()
     magic, _, _, size = struct.unpack(">IIII", raw[:16])
     assert magic == 0x27051956, "nand-linux.bin does not start with a uImage header"
@@ -46,6 +54,14 @@ def kernel():
 
 
 def dtb():
+    local_dtb = os.path.join(KERNEL_OUT, "ebaz.dtb")
+    local_dts = os.path.join(KERNEL_OUT, "ebaz.dts")
+    if os.path.isfile(local_dtb):
+        shutil.copyfile(local_dtb, os.path.join(DIST, "ebaz.dtb"))
+        if os.path.isfile(local_dts):
+            shutil.copyfile(local_dts, os.path.join(DIST, "ebaz.dts"))
+        print(f"ebaz.dtb        {os.path.getsize(local_dtb):>9} B  (from {os.path.relpath(local_dtb, ROOT)})")
+        return
     import fdt
     d = fdt.parse_dtb(open(os.path.join(ROOT, "board", "factory.dtb"), "rb").read())
     root = d.root

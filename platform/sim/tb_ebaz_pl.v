@@ -198,7 +198,7 @@ module tb_ebaz_pl;
 
     // ---------------------------------------------------------------- frames addressed to the node
     localparam [47:0] NODE_MAC = 48'h02EBA2420301, PEER_MAC = 48'h002590E10119, LINUX_MAC = 48'h000A35000122;
-    localparam [31:0] NODE_IP = 32'h0A2A0015, PEER_IP = 32'h0A2A000A, LINUX_IP = 32'h0A2A0014;
+    localparam [31:0] NODE_IP = 32'hC0A80215, PEER_IP = 32'hC0A802EF, LINUX_IP = 32'hC0A80214;
     task put16(input integer i, input [15:0] v); begin frm[i] = v[15:8]; frm[i+1] = v[7:0]; end endtask
     task put32(input integer i, input [31:0] v); begin put16(i, v[31:16]); put16(i + 2, v[15:0]); end endtask
     task put48(input integer i, input [47:0] v); begin put16(i, v[47:32]); put32(i + 2, v[31:0]); end endtask

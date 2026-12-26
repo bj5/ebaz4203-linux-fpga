@@ -4,7 +4,7 @@
  *   node on [writes]          answer ARP, ping, UDP echo and register access; 'writes' also allows
  *                             register writes over the network (anyone on the link can then write)
  *   node off                  silent; the MAC drives the PHY straight through again
- *   node ip a.b.c.d           change the node's address (default 10.42.0.21)
+ *   node ip a.b.c.d           change the node's address (default 192.168.2.21)
  *   node mac aa:bb:cc:dd:ee:ff
  *   node clear                reset the counters
  */

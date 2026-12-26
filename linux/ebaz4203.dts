@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * EBAZ4203 (XC7Z010, 512 MiB DDR3) device tree for the platform PL design.
+ * Keeps NAND disabled so development boots remain strictly RAM-only.
+ */
+/dts-v1/;
+/include/ "zynq-7000.dtsi"
+
+/ {
+	model = "EBAZ4203";
+	compatible = "xlnx,zynq-7000";
+
+	aliases {
+		ethernet0 = &gem0;
+		serial0 = &uart1;
+		serial1 = &uart0;
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x20000000>;
+	};
+
+	chosen {
+		bootargs = "console=ttyPS0,115200 earlycon loglevel=7";
+		stdout-path = "serial0:115200n8";
+	};
+
+	gem0_emio_clk: gem0-emio-clk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <25000000>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-green {
+			label = "ebaz:green";
+			gpios = <&gpio0 96 1>; /* EMIO pad 42, active low */
+			default-state = "off";
+		};
+
+		led-red {
+			label = "ebaz:red";
+			gpios = <&gpio0 97 1>; /* EMIO pad 43, active low */
+			default-state = "off";
+		};
+	};
+
+	amba_pl: amba_pl {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		serial@42c00000 {
+			compatible = "xlnx,xps-uartlite-1.00.a";
+			reg = <0x42c00000 0x10000>;
+			interrupt-parent = <&intc>;
+			interrupts = <0 29 1>;
+			clocks = <&clkc 15>;
+			clock-names = "s_axi_aclk";
+			current-speed = <115200>;
+			xlnx,baudrate = <115200>;
+			xlnx,data-bits = <8>;
+			xlnx,use-parity = <0>;
+			xlnx,odd-parity = <0>;
+			port-number = <0>;
+		};
+
+		serial@42c10000 {
+			compatible = "xlnx,xps-uartlite-1.00.a";
+			reg = <0x42c10000 0x10000>;
+			interrupt-parent = <&intc>;
+			interrupts = <0 30 1>;
+			clocks = <&clkc 15>;
+			clock-names = "s_axi_aclk";
+			current-speed = <115200>;
+			xlnx,baudrate = <115200>;
+			xlnx,data-bits = <8>;
+			xlnx,use-parity = <0>;
+			xlnx,odd-parity = <0>;
+			port-number = <1>;
+		};
+	};
+};
+
+&clkc {
+	ps-clk-frequency = <33333333>;
+	fclk-enable = <0x9>; /* keep FCLK0 (125 MHz AXI) and FCLK3 (25 MHz PHY) enabled */
+	clocks = <&gem0_emio_clk>;
+	clock-names = "gem0_emio_clk";
+};
+
+&uart1 {
+	status = "okay";
+};
+
+&gem0 {
+	status = "okay";
+	phy-mode = "mii";
+	phy-handle = <&phy0>;
+	local-mac-address = [00 0a 35 00 01 22];
+	assigned-clocks = <&clkc 18>;
+	assigned-clock-rates = <25000000>;
+
+	mdio {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		phy0: ethernet-phy@0 {
+			reg = <0>;
+		};
+	};
+};
+
+&i2c0 {
+	status = "okay";
+	clock-frequency = <100000>;
+};
+
+&i2c1 {
+	status = "okay";
+	clock-frequency = <100000>;
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&watchdog0 {
+	status = "disabled";
+};
+
+&smcc {
+	status = "disabled";
+};
+
+&nfc0 {
+	status = "disabled";
+};

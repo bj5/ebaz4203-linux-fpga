@@ -15,7 +15,7 @@
 //                      bit3 ARP, bit4 ping, bit5 UDP echo, bit6 UDP registers    (reset: 0)
 //   0x604 MAC_HI   rw  first two MAC bytes in [15:0]       (reset 02:eb:a2:42:03:01)
 //   0x608 MAC_LO   rw  last four MAC bytes
-//   0x60C IP       rw  a.b.c.d with a in [31:24]            (reset 10.42.0.21)
+//   0x60C IP       rw  a.b.c.d with a in [31:24]            (reset 192.168.2.21)
 //   0x610 PORT     rw  UDP port of the register protocol   (reset 4243)
 //   0x614 ARP, 0x618 PING, 0x61C UDP_ECHO, 0x620 REG_PACKETS   replies sent
 //   0x624 DROP_BUSY  requests that arrived while a reply was still being sent
@@ -76,7 +76,7 @@ module ebaz_netnode (
     reg [4:0]  s_cnt = 5'd4;
     reg [31:0] s_period = 32'd125000, s_tmr = 32'd0, s_seq = 32'd0, n_stream, n_skip;
     reg [47:0] s_mac = 48'd0;
-    reg [31:0] s_ip = 32'h0A2A000A;
+    reg [31:0] s_ip = 32'hC0A802EF;
     reg [15:0] s_port = 16'd4245;
     reg [11:0] s_tab [0:15];
     reg [63:0] ts;
@@ -268,7 +268,7 @@ module ebaz_netnode (
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            ctrl <= 7'd0; mac <= 48'h02EBA2420301; ip <= 32'h0A2A0015; rport <= 16'd4243;
+            ctrl <= 7'd0; mac <= 48'h02EBA2420301; ip <= 32'hC0A80215; rport <= 16'd4243;
             st <= S_IDLE; m_req <= 1'b0;
         end else begin
             if (wr && wa == 10'h180) ctrl <= wd[6:0];

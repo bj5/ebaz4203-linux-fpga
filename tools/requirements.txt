@@ -1,5 +1,6 @@
-# Python packages for the VM-side tools (python -m pip install --user -r tools\requirements.txt)
+# Python packages for the host-side tools (python3 -m pip install -r tools/requirements.txt)
 pyserial
 fdt
-pyusb
-libusb-package
+# Optional: only needed for the legacy Pico XVC server (tools/xvcd.py)
+# pyusb
+# libusb-package

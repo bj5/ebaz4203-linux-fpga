@@ -26,11 +26,11 @@ button.on{background:#2f6fb3}label{margin-right:10px;white-space:nowrap}
 <button id="grx">grab rx</button> <button id="gtx">grab tx</button></p><pre id="cap"></pre></section>
 <section><h2>Packet engine (acts without the CPU)</h2>
 <table id="rules"></table><p id="lat"></p><p id="netcmd"></p>
-<p><button id="pk">re-arm and clear</button> <small>Pick LED mode "packet engine": green follows command packets, red flashes on each command. From the VM: <code>python tools\netcmd.py sweep</code></small></p>
+<p><button id="pk">re-arm and clear</button> <small>Pick LED mode "packet engine": green follows command packets, red flashes on each command. From the host: <code>tools/netcmd.py sweep</code></small></p>
 <pre id="ev"></pre></section>
-<section><h2>Network node in logic &middot; 10.42.0.21</h2>
+<section><h2>Network node in logic &middot; 192.168.2.21</h2>
 <p id="node"></p><p><button id="non">on</button> <button id="noff">off</button>
-<small>The fabric answers ARP, ping and UDP at its own address. From the VM: <code>ping 10.42.0.21</code>, <code>python tools\fpgaregs.py id</code></small></p></section>
+<small>The fabric answers ARP, ping and UDP at its own address. From the host: <code>ping 192.168.2.21</code>, <code>./dev.sh regs id</code></small></p></section>
 <section><h2>Pin functions</h2><div id="mux"></div><p id="pads"></p><small>DATA1 / DATA2 / DATA3 pin levels, then the two LEDs. Connector pins 1 and 2 carry 12 V.</small></section>
 <section><h2>UART0 &middot; DATA3-19 TX, 20 RX &middot; 115200</h2><pre id="u0"></pre><input id="t0" placeholder="text"> <button id="b0">send</button></section>
 <section><h2>UART1 &middot; DATA3-17 TX, 18 RX &middot; 115200</h2><pre id="u1"></pre><input id="t1" placeholder="text"> <button id="b1">send</button></section>

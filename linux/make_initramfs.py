@@ -19,6 +19,8 @@ nanddump uptime lsof fuser strings timeout bc cmp diff patch crc32 hwclock i2cde
 i2cset i2ctransfer microcom httpd killall pidof""".split()
 APPLETS = list(dict.fromkeys(APPLETS))
 
+BOARD_IP = os.environ.get("EBAZ_BOARD_IP", "192.168.2.20")
+
 INIT = """#!/bin/sh
 # EBAZ4203 initramfs init: bring up just enough system for development.
 /bin/busybox mount -t proc proc /proc
@@ -32,24 +34,24 @@ hostname ebaz4203
 # Undo any reset vector catch a JTAG debugger left armed (it survives resets and freezes the next one).
 for b in 0xF8890 0xF8892; do devmem ${b}FB0 32 0xC5ACCE55; devmem ${b}01C 32 0; done
 
-# Our own network config: static address on the direct link to the dev VM.
+# Our own network config: static address on the local LAN.
 ifconfig lo 127.0.0.1 up
-ifconfig eth0 10.42.0.20 netmask 255.255.255.0 up
+ifconfig eth0 __BOARD_IP__ netmask 255.255.255.0 up
 
 echo
-echo "EBAZ4203 own-initramfs Linux $(uname -r)  -  eth0 10.42.0.20"
-echo "  dashboard http://10.42.0.20/    tools: ebazctl, ditherpwm, i2cdetect, microcom"
+echo "EBAZ4203 own-initramfs Linux $(uname -r)  -  eth0 __BOARD_IP__"
+echo "  dashboard http://__BOARD_IP__/    tools: ebazctl, ditherpwm, i2cdetect, microcom"
 echo
 
-# Optional telnet on the board address only (point-to-point link). Disable by deleting this line.
-telnetd -b 10.42.0.20 -l /bin/sh
+# Optional telnet on the board address only. Disable by deleting this line.
+telnetd -b __BOARD_IP__ -l /bin/sh
 
 # Web dashboard, also on the board address only and without authentication.
-[ -x /bin/webdash ] && /bin/webdash 10.42.0.20 > /tmp/webdash.log 2>&1 &
+[ -x /bin/webdash ] && /bin/webdash __BOARD_IP__ > /tmp/webdash.log 2>&1 &
 
 # Shell on the serial console, with job control.
 exec setsid cttyhack /bin/sh
-"""
+""".replace("__BOARD_IP__", BOARD_IP)
 
 PASSWD = "root::0:0:root:/:/bin/sh\n"
 

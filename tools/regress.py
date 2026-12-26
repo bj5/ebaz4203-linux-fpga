@@ -33,7 +33,7 @@ def main():
     except Exception as e:
         sys.exit(f"cannot reach the board: {e}")
     if sh.transport != "telnet":
-        sys.exit("our Linux is not answering on telnet 10.42.0.20: run  .\\dev.ps1 boot  first")
+        sys.exit(f"our Linux is not answering on telnet {ebaz.BOARD_IP}: run  ./dev.sh boot  first")
 
     out, _ = sh.run("devmem 0x43C00000; devmem 0x43C00004")
     vals = re.findall(r"0x[0-9A-Fa-f]{8}", out)
@@ -44,11 +44,16 @@ def main():
     out, rc = sh.run("pkt selftest")
     check("packet engine (pkt selftest)", "packet engine passed" in out, out.splitlines()[-1] if out else "")
 
+    node_ip = os.environ.get("EBAZ_NODE") or os.environ.get("EBAZ_NODE_IP") or "192.168.2.21"
     sh.run("node on > /dev/null")
     time.sleep(0.5)
-    p = subprocess.run(["ping", "-n", "5", "-w", "1000", "10.42.0.21"], capture_output=True, text=True).stdout
-    m = re.search(r"Received = (\d+)", p)
-    check("node answers ping (10.42.0.21)", m and m.group(1) == "5", f"{m.group(1) if m else 0}/5 replies")
+    if os.name == "nt":
+        p = subprocess.run(["ping", "-n", "5", "-w", "1000", node_ip], capture_output=True, text=True).stdout
+        m = re.search(r"Received = (\d+)", p)
+    else:
+        p = subprocess.run(["ping", "-c", "5", "-W", "1", node_ip], capture_output=True, text=True).stdout
+        m = re.search(r"(\d+)(?: packets)? received", p)
+    check(f"node answers ping ({node_ip})", m and m.group(1) == "5", f"{m.group(1) if m else 0}/5 replies")
     try:
         ident = fpgaregs.Node().read(0, 2)
         check("node register access over UDP", ident[0] == 0xEBA24203, f"ID {ident[0]:#010x} version {ident[1]:#010x}")

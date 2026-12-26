@@ -8,7 +8,14 @@ set dir [lindex $argv 2]
 
 open_hw_manager
 connect_hw_server -url localhost:3121 -allow_non_jtag
-if {[catch {open_hw_target -xvc_url localhost:2542} err]} { puts "ILA no JTAG target: $err"; exit 2 }
+if {[info exists ::env(EBAZ_XVC_URL)] && $::env(EBAZ_XVC_URL) ne ""} {
+    set open_cmd [list open_hw_target -xvc_url $::env(EBAZ_XVC_URL)]
+} elseif {[info exists ::env(EBAZ_JTAG_TARGET)] && $::env(EBAZ_JTAG_TARGET) ne ""} {
+    set open_cmd [list open_hw_target $::env(EBAZ_JTAG_TARGET)]
+} else {
+    set open_cmd [list open_hw_target]
+}
+if {[catch {{*}$open_cmd} err]} { puts "ILA no JTAG target: $err"; exit 2 }
 set dev [lindex [get_hw_devices xc7z010*] 0]
 current_hw_device $dev
 set_property PROBES.FILE $ltx $dev

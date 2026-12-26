@@ -1,5 +1,5 @@
 /* webdash: the board's own web dashboard (single-threaded HTTP server on the direct link).
- *   webdash [listen-address]      default 10.42.0.20, port 80
+ *   webdash [listen-address]      default 192.168.2.20, port 80
  * No authentication: it is meant for the point-to-point development link only.
  */
 #include <arpa/inet.h>
@@ -229,7 +229,7 @@ static void serve(int c) {
 }
 
 int main(int argc, char **argv) {
-    const char *addr = argc > 1 ? argv[1] : "10.42.0.20";
+    const char *addr = argc > 1 ? argv[1] : "192.168.2.20";
     if (pl_open()) return 1;
     signal(SIGPIPE, SIG_IGN);
     int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;

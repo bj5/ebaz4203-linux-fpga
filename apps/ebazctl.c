@@ -199,7 +199,8 @@ static unsigned long stat_of(const char *n) {
 static void test_tap(void) {
     int s = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(9)};
-    inet_pton(AF_INET, "10.42.0.10", &to.sin_addr);
+    const char *hip = getenv("EBAZ_HOST_IP");
+    inet_pton(AF_INET, (hip && *hip) ? hip : "192.168.2.239", &to.sin_addr);
     char pkt[1000]; memset(pkt, 0x5A, sizeof pkt);
     sendto(s, pkt, 1, 0, (struct sockaddr *)&to, sizeof to); msleep(200);   /* resolve ARP first */
     unsigned long k0 = stat_of("tx_packets");

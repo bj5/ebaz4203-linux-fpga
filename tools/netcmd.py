@@ -6,9 +6,9 @@
     python tools/netcmd.py pulse          pulse the trigger output
     python tools/netcmd.py sweep [secs]   stream duty updates (fade up and down)
 """
-import math, socket, sys, time
+import math, os, socket, sys, time
 
-BOARD = ("10.42.0.20", 4242)
+BOARD = (os.environ.get("EBAZ_BOARD_IP", "192.168.2.20"), 4242)
 
 
 def packet(op, value=0):

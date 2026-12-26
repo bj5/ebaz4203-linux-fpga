@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Talk to the FPGA's own network node (10.42.0.21) directly: no Linux, no CPU involved.
+"""Talk to the FPGA's own network node (192.168.2.21) directly: no Linux, no CPU involved.
 
     python tools/fpgaregs.py id                     read the PL ID and version
     python tools/fpgaregs.py read 0x00c [count]     read registers (byte addresses in the PL window)
@@ -13,7 +13,7 @@ Register names accepted instead of numbers: id version scratch cycles periph nod
 """
 import os, socket, struct, sys, time
 
-NODE = os.environ.get("EBAZ_NODE", "10.42.0.21")
+NODE = os.environ.get("EBAZ_NODE") or os.environ.get("EBAZ_NODE_IP") or "192.168.2.21"
 PORT = 4243
 NAMES = {"id": 0x000, "version": 0x004, "scratch": 0x008, "cycles": 0x00C, "periph": 0x090, "node": 0x600}
 TAP_RX, TAP_TX = 0x110, 0x140
@@ -92,7 +92,7 @@ def cmd_rtt(count):
             pass
     if not times: sys.exit("no echo replies (is 'node on' set on the board?)")
     times.sort()
-    print(f"{len(times)}/{count} UDP echoes answered by logic; round trip through Windows: "
+    print(f"{len(times)}/{count} UDP echoes answered by logic; round trip: "
           f"min {times[0]:.0f} us, median {times[len(times) // 2]:.0f} us, max {times[-1]:.0f} us")
     print("(the fabric's own part is in 'node' on the board: request end -> reply start)")
 

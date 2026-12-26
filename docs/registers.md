@@ -92,7 +92,7 @@ Remote command (rules with the command bit): tag byte 0 = opcode, bytes 1-3 = va
 | --- | --- | --- |
 | `0x600` | CTRL | bit0 enable, 1 transmit injection, 2 allow register writes, 3 ARP, 4 ping, 5 UDP echo, 6 UDP registers (reset 0; `node on` writes `0x7B`) |
 | `0x604` / `0x608` | MAC | reset `02:eb:a2:42:03:01` |
-| `0x60C` | IP | reset 10.42.0.21 |
+| `0x60C` | IP | reset 192.168.2.21 |
 | `0x610` | PORT | register protocol port (reset 4243) |
 | `0x614`-`0x620` | replies | ARP, ping, UDP echo, register packets |
 | `0x624` / `0x628` | DROP_BUSY / DROP_BAD | requests lost while busy / unanswerable frames for us |
@@ -106,7 +106,7 @@ Remote command (rules with the command bit): tag byte 0 = opcode, bytes 1-3 = va
 | `0x658` / `0x65C` | S_SENT / S_SKIPPED | |
 | `0x680 + 4*i` | S_ADDR i | PL offset of stream register i (reset `0x00C`, `0x110`, `0x140`, `0x630`) |
 
-**Register protocol** (UDP to 10.42.0.21:4243, big-endian): `EBRG`, 4-byte sequence, up to 32
+**Register protocol** (UDP to 192.168.2.21:4243, big-endian): `EBRG`, 4-byte sequence, up to 32
 operations of 8 bytes (opcode 1 read / 2 write, 0, 12-bit PL offset, 4 data bytes). Reply `EBRR`, same
 sequence, opcode | 0x80 done or | 0x40 refused, data. Writes need CTRL bit2 (`node on writes`).
 

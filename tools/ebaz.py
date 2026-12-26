@@ -8,7 +8,7 @@
 Needs: pip install pyserial. Everything it changes on the board lives in RAM or the
 FPGA; NAND is never written.
 """
-import argparse, array, glob, hashlib, os, re, shlex, shutil, socket, struct, subprocess, sys, threading, time
+import argparse, array, errno, glob, hashlib, os, platform, re, shlex, shutil, socket, struct, subprocess, sys, tarfile, threading, time
 import urllib.request, zipfile
 
 try:
@@ -16,11 +16,55 @@ try:
 except ImportError:
     sys.exit("pip install pyserial")
 
-HOST_IP, BOARD_IP = "10.42.0.10", "10.42.0.20"
-PORT = "COM4"
+def detect_host_ip():
+    """Find this host's IPv4 address on the 192.168.2.x LAN (override with EBAZ_HOST_IP)."""
+    env_ip = os.environ.get("EBAZ_HOST_IP")
+    if env_ip:
+        return env_ip
+    if os.name != "nt":
+        try:
+            out = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, text=True, check=True).stdout
+            m = re.search(r"inet\s+(192\.168\.2\.\d+)/", out)
+            if m:
+                return m.group(1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return "192.168.2.239"
+
+
+HOST_IP = detect_host_ip()
+BOARD_IP = os.environ.get("EBAZ_BOARD_IP", "192.168.2.20")
+TFTP_PORT = int(os.environ.get("EBAZ_TFTP_PORT", "69"))
 PROMPT = "zynq-uboot> "
 LOAD_ADDR = "0x4000000"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def detect_port():
+    """Find the board USB-TTY serial console, skipping JTAG adapters (e.g. Digilent FT232H)."""
+    env_port = os.environ.get("EBAZ_PORT")
+    if env_port:
+        return env_port
+    if os.name == "nt":
+        return "COM4"
+    preferred, other = [], []
+    for p in sorted(glob.glob("/dev/serial/by-id/*")):
+        low = os.path.basename(p).lower()
+        if any(tok in low for tok in ("digilent", "xilinx", "jtag")):
+            continue
+        if any(tok in low for tok in ("cp210", "silicon_labs", "ch340", "1a86", "pl2303", "ft232r")):
+            preferred.append(p)
+        else:
+            other.append(p)
+    if preferred:
+        return preferred[0]
+    if other:
+        return other[0]
+    devs = sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+    return devs[0] if devs else None
+
+
+PORT = detect_port()
 
 
 # --------------------------------------------------------------------------- TFTP
@@ -37,7 +81,18 @@ class Tftpd(threading.Thread):
         self.upload_dir = os.path.abspath(upload_dir) if upload_dir else None
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind((bind, 69))
+        try:
+            self.sock.bind((bind, TFTP_PORT))
+        except PermissionError:
+            hint = (f"cannot bind UDP {bind}:{TFTP_PORT} (permission denied). "
+                    f"On Linux run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=69 "
+                    f"(or run with sudo -E)")
+            sys.exit(hint)
+        except OSError as e:
+            if e.errno == errno.EADDRNOTAVAIL:
+                sys.exit(f"cannot bind UDP {bind}:{TFTP_PORT} (address not assigned on this host). "
+                         f"Assign {bind}/24 to the board Ethernet interface or set EBAZ_HOST_IP.")
+            raise
         self.log = []
 
     def run(self):
@@ -163,20 +218,35 @@ def reboot_own_linux():
     return True
 
 
-def jtag_reset_start():
-    """Start pressing RESET over JTAG (Pico XVC + xsdb) in the background. None if not possible."""
+def use_jtag_uboot():
+    return (
+        os.name != "nt"
+        and not os.environ.get("EBAZ_NO_JTAG")
+        and not os.environ.get("EBAZ_UBOOT_IN_NAND")
+        and os.path.isfile(os.path.join(ROOT, "dist", "u-boot"))
+    )
+
+
+def jtag_reset_start(uboot=False):
+    """Start pressing RESET (or loading U-Boot ELF) over JTAG in the background. None if not possible."""
     if os.environ.get("EBAZ_NO_JTAG"): return None
     try:
-        return subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                 os.path.join(ROOT, "tools", "jtag.ps1"), "reset"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if os.name == "nt":
+            cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                   os.path.join(ROOT, "tools", "jtag.ps1"), "reset"]
+        else:
+            cmd = ["bash", os.path.join(ROOT, "tools", "jtag.sh"), "uboot" if uboot else "reset"]
+        return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     except OSError:
         return None
 
 
 class Console:
-    def __init__(self, port=PORT):
-        self.ser = serial.Serial(port, 115200, timeout=0.2)
+    def __init__(self, port=None):
+        self.port = port or detect_port()
+        if not self.port:
+            raise RuntimeError("no USB-TTY serial console found (set EBAZ_PORT or pass --port)")
+        self.ser = serial.Serial(self.port, 115200, timeout=0.2)
 
     def read(self, secs):
         end, buf = time.time() + secs, b""
@@ -212,40 +282,46 @@ class Console:
         raise RuntimeError(f"no U-Boot prompt after: {cmd}")
 
     def to_uboot(self, wait_reset=False):
-        """Get to the U-Boot prompt, stopping autoboot when the board is (re)starting."""
+        """Get to the U-Boot prompt, loading U-Boot via JTAG when dist/u-boot is used."""
         self.ser.write(b"\x03\r\n")  # Ctrl-C cancels any command left running (ping, tftp, ...)
         buf = self.read(1.0)
         if PROMPT in buf: return
-        rebooting = reboot_own_linux()
         jtag = None
-        if rebooting:
-            print("rebooting our Linux into U-Boot...", flush=True)
+        rebooting = False
+        if use_jtag_uboot():
+            jtag = jtag_reset_start(uboot=True)
+            if jtag: print("loading U-Boot and FPGA bitstream over JTAG...", flush=True)
         else:
-            # Factory Linux, a hang, or anything else: press RESET over JTAG. It runs in the background
-            # because the autoboot countdown is only a few seconds and must be watched meanwhile.
-            jtag = jtag_reset_start()
-            if jtag: print("resetting the board over JTAG...", flush=True)
-            elif "login:" in buf or "Password" in buf or wait_reset:
-                print("Board is running Linux/unknown state. Press the board RESET button now...", flush=True)
+            rebooting = reboot_own_linux()
+            if rebooting:
+                print("rebooting our Linux into U-Boot...", flush=True)
+            else:
+                jtag = jtag_reset_start(uboot=False)
+                if jtag: print("resetting the board over JTAG...", flush=True)
+                elif "login:" in buf or "Password" in buf or wait_reset:
+                    print("Board is running Linux/unknown state. Press the board RESET button now...", flush=True)
         end = time.time() + (600 if wait_reset or "login:" in buf else 90 if jtag else 40 if rebooting else 15)
         while time.time() < end:
             d = self.ser.read(4096).decode(errors="replace")
             buf = (buf + d)[-2000:]
             if jtag and jtag.poll() is not None:
-                ok = "JTAG reset done" in (jtag.stdout.read() or "")
+                out = jtag.stdout.read() or ""
+                ok = ("JTAG reset done" in out) or ("JTAG uboot done" in out)
                 jtag = None
                 if not ok:
-                    print("JTAG reset failed. Press the board RESET button now...", flush=True)
-                    end = max(end, time.time() + 600)
+                    print("JTAG start failed:\n" + out.strip(), flush=True)
+                    raise RuntimeError("JTAG U-Boot start/reset failed")
             if "autoboot" in buf or "Hit 'd'" in buf or "U-Boot" in buf:
                 self.ser.write(b"d")  # keep poking until it takes
             if PROMPT in buf:
                 self.ser.write(b"\r\n"); self.read(0.3); return
-        raise RuntimeError("could not reach U-Boot (is another program holding COM4?)")
+        raise RuntimeError(f"could not reach U-Boot on {self.port} (is another program holding {self.port}?)")
 
 
 def board_network(con):
-    con.run(f"setenv ipaddr {BOARD_IP}"); con.run(f"setenv serverip {HOST_IP}")
+    con.run(f"setenv ipaddr {BOARD_IP}")
+    con.run("setenv netmask 255.255.255.0")
+    con.run(f"setenv serverip {HOST_IP}")
 
 
 def tftp_get(con, name, addr=LOAD_ADDR, timeout=60):
@@ -273,9 +349,9 @@ def cmd_deploy(a):
     # U-Boot 2015.07 rejects Vivado 2025.2 .bit headers, so load the raw .bin with `fpga load`.
     path = os.path.abspath(a.bitfile)
     if path.endswith(".bit"): path = path[:-4] + ".bin"
-    if not os.path.isfile(path): sys.exit(f"missing {path} (run tools\\build.ps1)")
+    if not os.path.isfile(path): sys.exit(f"missing {path} (run ./dev.sh build)")
     srv = Tftpd(os.path.dirname(path)); srv.start()
-    con = Console(); con.to_uboot(a.wait_reset)
+    con = Console(a.port); con.to_uboot(a.wait_reset)
     board_network(con)
     return 0 if load_fabric(con, srv, path) else 2
 
@@ -284,12 +360,12 @@ def load_fabric(con, srv, path):
     name = os.path.basename(path)
     print(f"tftp {name} ...", flush=True)
     size = tftp_get(con, name, timeout=25)
-    if not size:
+    if not size and not use_jtag_uboot():
         stock_fabric(con); board_network(con)
         size = tftp_get(con, name)
     if not size: sys.exit("TFTP failed; server log: " + str(srv.log))
     print(f"  {size} bytes; {srv.log[-1] if srv.log else ''}")
-    out = con.run(f"fpga load 0 {LOAD_ADDR} {size}", 30)
+    out = con.run(f"fpga load 0 {LOAD_ADDR} 0x{size:x}", 30)
     print("  " + (out.replace("\n", " | ") or "(no output)"))
     if re.search(r"error|fail|not recogni|invalid|timeout", out, re.I):
         sys.exit("FPGA load failed")
@@ -307,9 +383,9 @@ def cmd_boot(a):
     """Load our fabric, then boot our own Linux (kernel + dtb + initramfs) from RAM over TFTP."""
     dist = os.path.join(ROOT, "dist")
     for f in ("ebaz_base.bin", "uImage", "ebaz.dtb", "initramfs.uimg"):
-        if not os.path.isfile(os.path.join(dist, f)): sys.exit(f"missing dist\\{f} (tools\\build.ps1, linux\\make_boot.py)")
+        if not os.path.isfile(os.path.join(dist, f)): sys.exit(f"missing dist/{f} (run ./dev.sh build and ./dev.sh apps)")
     srv = Tftpd(dist); srv.start()
-    con = Console(); con.to_uboot(a.wait_reset); board_network(con)
+    con = Console(a.port); con.to_uboot(a.wait_reset); board_network(con)
     if not a.no_fabric and not load_fabric(con, srv, os.path.join(dist, "ebaz_base.bin")): return 2
     for name, addr in (("uImage", "0x2080000"), ("initramfs.uimg", "0x4000000"), ("ebaz.dtb", "0x2000000")):
         size = tftp_get(con, name, addr)
@@ -347,7 +423,7 @@ def cmd_backup(a):
     import zlib
     outdir = os.path.join(ROOT, "backup", a.tag)
     srv = Tftpd(os.path.join(ROOT, "dist"), upload_dir=outdir); srv.start()
-    con = Console(); con.to_uboot(a.wait_reset); board_network(con)
+    con = Console(a.port); con.to_uboot(a.wait_reset); board_network(con)
     bad = 0
     for name, off, size in NAND_PARTS:
         out = con.run(f"nand read 0x8000000 0x{off:x} 0x{size:x}", 120)
@@ -366,21 +442,24 @@ def cmd_backup(a):
 
 
 def cmd_cmd(a):
-    con = Console(); con.to_uboot(a.wait_reset)
+    con = Console(a.port); con.to_uboot(a.wait_reset)
     for c in a.commands: print(f"> {c}\n{con.run(c)}")
 
 
 class LinuxShell:
     """Command runner for the board's Linux: telnet (fast) if reachable, else the paced serial console."""
 
-    def __init__(self, timeout=15, serial_only=False):
+    def __init__(self, timeout=15, serial_only=False, port=None):
         self.timeout, self.sock, self.ser = timeout, None, None
+        self.port = port or detect_port()
         try:
             if serial_only: raise OSError("serial requested")
             self.sock = socket.create_connection((BOARD_IP, 23), 3); self.sock.settimeout(0.3)
             self.transport = "telnet"
         except OSError:
-            self.ser = serial.Serial(PORT, 115200, timeout=0.2); self.transport = "serial"
+            if not self.port:
+                raise RuntimeError("no USB-TTY serial console found (set EBAZ_PORT or pass --port)")
+            self.ser = serial.Serial(self.port, 115200, timeout=0.2); self.transport = "serial"
         self.send("\n"); self.recv(0.5)
 
     def send(self, text):
@@ -421,7 +500,7 @@ class LinuxShell:
 
 
 def cmd_sh(a):
-    sh = LinuxShell(a.timeout, a.serial)
+    sh = LinuxShell(a.timeout, a.serial, a.port)
     print(f"[{sh.transport}]")
     for c in a.commands:
         out, rc = sh.run(c)
@@ -439,25 +518,51 @@ def cmd_xbin(a):
 
 
 ZIG_VER = "0.17.1"
-ZIG_URL = f"https://ziglang.org/download/{ZIG_VER}/zig-x86_64-windows-{ZIG_VER}.zip"
-ZIG_SHA256 = "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"
-LOCAL = os.path.join(os.environ.get("LOCALAPPDATA", ROOT), "EBAZ4203")
+ZIG_WIN_URL = f"https://ziglang.org/download/{ZIG_VER}/zig-x86_64-windows-{ZIG_VER}.zip"
+ZIG_WIN_SHA256 = "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"
+ZIG_LINUX_URL = f"https://ziglang.org/download/{ZIG_VER}/zig-x86_64-linux-{ZIG_VER}.tar.xz"
+ZIG_LINUX_SHA256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
+if os.name == "nt":
+    LOCAL = os.path.join(os.environ.get("LOCALAPPDATA", ROOT), "EBAZ4203")
+else:
+    LOCAL = os.environ.get("EBAZ_CACHE") or os.path.join(
+        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "EBAZ4203"
+    )
 
 
 def zig():
-    """The ARM cross compiler: a pinned, hash-checked Zig unpacked on the local disk (no install)."""
+    """The ARM cross compiler: a pinned, hash-checked Zig unpacked in the local cache."""
+    env_zig = os.environ.get("EBAZ_ZIG")
+    if env_zig:
+        return env_zig
     base = os.path.join(LOCAL, "toolchain")
-    exe = os.path.join(base, "zig", f"zig-x86_64-windows-{ZIG_VER}", "zig.exe")
+    if os.name == "nt":
+        url, sha = ZIG_WIN_URL, ZIG_WIN_SHA256
+        exe = os.path.join(base, "zig", f"zig-x86_64-windows-{ZIG_VER}", "zig.exe")
+        is_zip = True
+    elif platform.machine() in ("x86_64", "AMD64"):
+        url, sha = ZIG_LINUX_URL, ZIG_LINUX_SHA256
+        exe = os.path.join(base, "zig", f"zig-x86_64-linux-{ZIG_VER}", "zig")
+        is_zip = False
+    else:
+        found = shutil.which("zig")
+        if found:
+            return found
+        sys.exit(f"unsupported host architecture {platform.machine()} for pinned Zig download; install zig and set EBAZ_ZIG")
     if os.path.isfile(exe): return exe
     os.makedirs(base, exist_ok=True)
-    archive = os.path.join(base, os.path.basename(ZIG_URL))
+    archive = os.path.join(base, os.path.basename(url))
     if not os.path.isfile(archive):
-        print(f"downloading Zig {ZIG_VER} (~100 MB)...", flush=True)
-        urllib.request.urlretrieve(ZIG_URL, archive)
+        print(f"downloading Zig {ZIG_VER}...", flush=True)
+        urllib.request.urlretrieve(url, archive)
     with open(archive, "rb") as f:
-        if hashlib.sha256(f.read()).hexdigest() != ZIG_SHA256:
+        if hashlib.sha256(f.read()).hexdigest() != sha:
             os.remove(archive); sys.exit("Zig download hash mismatch; deleted")
-    with zipfile.ZipFile(archive) as z: z.extractall(os.path.join(base, "zig"))
+    os.makedirs(os.path.join(base, "zig"), exist_ok=True)
+    if is_zip:
+        with zipfile.ZipFile(archive) as z: z.extractall(os.path.join(base, "zig"))
+    else:
+        with tarfile.open(archive, "r:xz") as t: t.extractall(os.path.join(base, "zig"))
     return exe
 
 
@@ -490,8 +595,8 @@ def cmd_run(a):
     """Compile an app, send it to the running board over TFTP and run it."""
     compile_app(a.app)
     Tftpd(os.path.join(ROOT, "dist")).start()
-    sh = LinuxShell(a.timeout)
-    if sh.transport != "telnet": sys.exit("board Linux not reachable over telnet (python tools\\ebaz.py boot)")
+    sh = LinuxShell(a.timeout, port=a.port)
+    if sh.transport != "telnet": sys.exit("board Linux not reachable over telnet (run ./dev.sh boot)")
     args = " ".join(shlex.quote(x) for x in a.args)
     out, rc = sh.run(f"tftp -g -r apps/{a.app} -l /tmp/{a.app} {HOST_IP} 2>/dev/null && "
                      f"chmod +x /tmp/{a.app} && /tmp/{a.app} {args}")
@@ -502,7 +607,7 @@ def cmd_run(a):
 
 def cmd_tftpd(a):
     srv = Tftpd(os.path.join(ROOT, "dist")); srv.start()
-    print(f"serving {srv.root} on {HOST_IP}:69 (Ctrl-C to stop)")
+    print(f"serving {srv.root} on {HOST_IP}:{TFTP_PORT} (Ctrl-C to stop)")
     while True:
         time.sleep(1)
         while srv.log: print(srv.log.pop(0), flush=True)
@@ -510,6 +615,7 @@ def cmd_tftpd(a):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--port", default=None, help="USB-TTY serial console device (default: auto-detect, or EBAZ_PORT)")
     sub = p.add_subparsers(dest="verb", required=True)
     d = sub.add_parser("deploy"); d.set_defaults(fn=cmd_deploy)
     d.add_argument("bitfile", nargs="?", default=os.path.join(ROOT, "dist", "ebaz_base.bit"))

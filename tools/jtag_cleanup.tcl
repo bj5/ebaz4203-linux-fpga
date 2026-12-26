@@ -3,8 +3,17 @@
 # setting lives in the debug domain and survives every reset except power-on, so if hw_server is not
 # shut down cleanly the NEXT board reset freezes CPU0 at address 0 (a silent, dead-looking board).
 # This clears DBGVCR on both cores and resumes any core that is already caught.
-connect -xvc-url TCP:127.0.0.1:2542
-after 4000
+if {[info exists ::env(EBAZ_XVC_URL)] && $::env(EBAZ_XVC_URL) ne ""} {
+    set xvc $::env(EBAZ_XVC_URL)
+    if {![string match "TCP:*" $xvc] && ![string match "tcp:*" $xvc]} {
+        set xvc "TCP:$xvc"
+    }
+    connect -xvc-url $xvc
+    after 4000
+} else {
+    connect
+    after 1500
+}
 proc clear_catch {} {
     targets -set -filter {name =~ "APU*"}
     foreach base {0xF8890000 0xF8892000} {

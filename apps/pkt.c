@@ -80,7 +80,8 @@ static void print_events(double secs) {
 
 static void udp_send(int s, int port, const void *p, size_t n) {
     struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(port)};
-    inet_pton(AF_INET, "10.42.0.10", &to.sin_addr);
+    const char *hip = getenv("EBAZ_HOST_IP");
+    inet_pton(AF_INET, (hip && *hip) ? hip : "192.168.2.239", &to.sin_addr);
     sendto(s, p, n, 0, (struct sockaddr *)&to, sizeof to);
 }
 
@@ -156,7 +157,7 @@ int main(int argc, char **argv) {
     if (!strcmp(v, "latency")) {
         double secs = argc > 2 ? atof(argv[2]) : 10;
         pkt_arm_defaults();
-        printf("measuring for %.0f s: ping 10.42.0.20 from the VM now\n", secs); fflush(stdout);
+        printf("measuring for %.0f s: ping 192.168.2.20 from the host now\n", secs); fflush(stdout);
         msleep((int)(secs * 1000));
         return cmd_show();
     }
